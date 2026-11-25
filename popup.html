@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>TabLocker</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <img src="icons/icon32.png" alt="" width="24" height="24" />
+    <h1>TabLocker</h1>
+  </header>
+
+  <!-- Setup view -->
+  <section id="setup" hidden>
+    <p class="hint">Pick 3–5 websites to focus on. While the session runs you can't open new tabs or leave these sites.</p>
+    <form id="setup-form">
+      <div id="site-inputs"></div>
+      <button type="button" id="add-current" class="link">+ Use current tab's site</button>
+
+      <label class="duration">
+        Focus for
+        <select id="minutes">
+          <option value="15">15 minutes</option>
+          <option value="25" selected>25 minutes</option>
+          <option value="45">45 minutes</option>
+          <option value="60">1 hour</option>
+          <option value="90">1.5 hours</option>
+          <option value="120">2 hours</option>
+          <option value="180">3 hours</option>
+        </select>
+      </label>
+
+      <p class="warning">Your other tabs will be closed and reopened when the session ends.</p>
+      <p id="setup-error" class="error" hidden></p>
+      <button type="submit" id="start" class="primary">Lock in</button>
+    </form>
+  </section>
+
+  <!-- Active session view -->
+  <section id="active" hidden>
+    <div class="timer" id="timer">--:--</div>
+    <p class="hint center">left in your focus session</p>
+    <ul id="site-list"></ul>
+
+    <details id="end-early">
+      <summary>End session early</summary>
+      <p class="hint">Type <strong id="phrase"></strong> to unlock.</p>
+      <input type="text" id="phrase-input" autocomplete="off" spellcheck="false" />
+      <button type="button" id="end" class="danger" disabled>Unlock now</button>
+    </details>
+  </section>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
