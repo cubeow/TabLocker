@@ -1,4 +1,4 @@
-import { parseSite, MIN_SITES, MAX_SITES } from "./sites.js";
+import { parseSite, isYouTubeHost, pageKey, siteLabel, MIN_SITES, MAX_SITES } from "./sites.js";
 
 const UNLOCK_PHRASE = "I choose to stop focusing";
 
@@ -21,15 +21,40 @@ function buildInputs() {
   for (let i = 0; i < MAX_SITES; i++) {
     const input = document.createElement("input");
     input.type = "text";
-    input.placeholder = i < MIN_SITES ? `Website ${i + 1} (e.g. docs.google.com)` : `Website ${i + 1} (optional)`;
+    input.placeholder = i < MIN_SITES ? `Website ${i + 1} (e.g. docs.google.com)` : `Website ${i + 1} (if you want)`;
     input.spellcheck = false;
     input.autocomplete = "off";
-    container.appendChild(input);
+
+    const mode = document.createElement("button");
+    mode.type = "button";
+    mode.className = "mode";
+    mode.addEventListener("click", () => {
+      setForced(mode, mode.dataset.forced !== "true");
+      savePrefs();
+    });
+    setForced(mode, true);
+
+    const row = document.createElement("div");
+    row.className = "site-row";
+    row.append(input, mode);
+    container.appendChild(row);
   }
+}
+
+function setForced(button, forced) {
+  button.dataset.forced = String(forced);
+  button.textContent = forced ? "🔒 Forced" : "Optional";
+  button.title = forced
+    ? "Forced: closing this tab reopens it."
+    : "Optional: you can close this tab. Reopen it from this popup.";
 }
 
 function siteInputs() {
   return [...$("site-inputs").querySelectorAll("input")];
+}
+
+function modeButtons() {
+  return [...$("site-inputs").querySelectorAll(".mode")];
 }
 
 async function addCurrentTab() {
@@ -37,10 +62,14 @@ async function addCurrentTab() {
   const site = tab?.url && parseSite(tab.url);
   if (!site || !/^https?:/.test(tab.url)) return showError("The current tab isn't a regular website.");
   const inputs = siteInputs();
-  if (inputs.some((i) => parseSite(i.value)?.host === site.host)) return showError(`${site.host} is already listed.`);
+  // Just the site if it isn't listed yet, otherwise this exact page.
+  const listed = inputs.map((i) => parseSite(i.value)).filter(Boolean);
+  if (listed.some((s) => pageKey(s.url) === pageKey(site.url))) return showError("This page is already listed.");
+  const value = listed.some((s) => s.host === site.host) ? siteLabel(site) : site.host;
   const empty = inputs.find((i) => !i.value.trim());
   if (!empty) return showError(`You can pick at most ${MAX_SITES} websites.`);
-  empty.value = site.host;
+  empty.value = value;
+  savePrefs();
   showError("");
 }
 
@@ -52,19 +81,35 @@ function showError(message) {
 
 async function onStart(event) {
   event.preventDefault();
-  const values = siteInputs().map((i) => i.value.trim()).filter(Boolean);
+  const modes = modeButtons();
+  const entries = siteInputs()
+    .map((input, i) => ({ value: input.value.trim(), forced: modes[i].dataset.forced === "true" }))
+    .filter((e) => e.value);
+  const values = entries.map((e) => e.value);
 
   for (const value of values) {
     if (!parseSite(value)) return showError(`"${value}" doesn't look like a website.`);
   }
   const hosts = values.map((v) => parseSite(v).host);
-  if (new Set(hosts).size !== hosts.length) return showError("Each website can only be listed once.");
+  const pages = values.map((v) => pageKey(parseSite(v).url));
+  if (new Set(pages).size !== pages.length) return showError("The same page is listed twice. Use a different page for each tab.");
   if (values.length < MIN_SITES) return showError(`Add at least ${MIN_SITES} websites.`);
+  if (!entries.some((e) => e.forced)) return showError("Make at least one website forced.");
+
+  // The YouTube filter only matters when YouTube is one of the sites.
+  const youtube = {
+    enabled: $("yt-enabled").checked && hosts.some(isYouTubeHost),
+    channels: $("yt-channels").value.split(/[,\n]/).map((c) => c.trim()).filter(Boolean),
+  };
+  if (youtube.enabled && !youtube.channels.length) {
+    return showError("Add at least one YouTuber, or turn off the YouTube filter.");
+  }
+  await savePrefs();
 
   $("start").disabled = true;
   try {
     // The popup usually closes as soon as the focus window opens.
-    const state = await send({ type: "start", sites: values, minutes: $("minutes").value });
+    const state = await send({ type: "start", sites: entries, minutes: $("minutes").value, youtube });
     render(state);
   } catch (err) {
     showError(err.message);
@@ -79,12 +124,42 @@ let timerInterval;
 function renderActive(state) {
   const list = $("site-list");
   list.replaceChildren(
-    ...state.sites.map((s) => {
+    ...state.sites.map((s, index) => {
       const li = document.createElement("li");
-      li.textContent = s.host;
+      const name = document.createElement("span");
+      name.className = "host";
+      name.textContent = siteLabel(s);
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = s.forced === false ? "Optional" : "🔒 Forced";
+      li.append(name, tag);
+      if ((state.closed || []).includes(index)) {
+        li.classList.add("closed");
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "link open";
+        open.textContent = "Reopen";
+        open.addEventListener("click", async () => {
+          open.disabled = true;
+          try {
+            render(await send({ type: "open", index }));
+          } catch (err) {
+            open.disabled = false;
+            alert(err.message);
+          }
+        });
+        li.append(open);
+      }
       return li;
     })
   );
+
+  const yt = $("yt-status");
+  yt.hidden = !state.youtube?.enabled;
+  if (state.youtube?.enabled) {
+    const topics = (state.youtube.channels || []).join(", ") || "none";
+    yt.textContent = `YouTube: only ${topics}`;
+  }
 
   const tick = () => {
     const ms = Math.max(0, state.endsAt - Date.now());
@@ -127,7 +202,37 @@ async function refresh() {
   render(await send({ type: "getState" }));
 }
 
+// The popup is destroyed whenever it closes, so the form is saved as you type
+// and filled back in next time it opens.
+function savePrefs() {
+  return chrome.storage.local.set({
+    prefs: {
+      sites: siteInputs().map((i) => i.value),
+      forced: modeButtons().map((b) => b.dataset.forced === "true"),
+      minutes: $("minutes").value,
+      youtube: { enabled: $("yt-enabled").checked, channels: $("yt-channels").value },
+    },
+  });
+}
+
+async function loadPrefs() {
+  const { prefs } = await chrome.storage.local.get("prefs");
+  if (!prefs) return;
+  siteInputs().forEach((input, i) => (input.value = prefs.sites?.[i] || ""));
+  modeButtons().forEach((b, i) => setForced(b, prefs.forced?.[i] !== false));
+  if (prefs.minutes) $("minutes").value = prefs.minutes;
+  $("yt-enabled").checked = !!prefs.youtube?.enabled;
+  $("yt-channels").value = typeof prefs.youtube?.channels === "string" ? prefs.youtube.channels : "";
+  $("yt-options").hidden = !$("yt-enabled").checked;
+}
+
 buildInputs();
+loadPrefs();
+$("setup-form").addEventListener("input", savePrefs);
+$("setup-form").addEventListener("change", savePrefs);
+$("yt-enabled").addEventListener("change", (e) => {
+  $("yt-options").hidden = !e.target.checked;
+});
 $("phrase").textContent = UNLOCK_PHRASE;
 $("setup-form").addEventListener("submit", onStart);
 $("add-current").addEventListener("click", addCurrentTab);

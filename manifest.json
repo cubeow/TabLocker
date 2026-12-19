@@ -1,13 +1,20 @@
 {
   "manifest_version": 3,
   "name": "TabLocker",
-  "version": "1.0.0",
-  "description": "Lock yourself into 3-5 websites. No new tabs, no wandering off to other sites until your focus session ends.",
+  "version": "1.1.0",
+  "description": "Lock yourself into 3-7 websites. No new tabs, no wandering off to other sites until your focus session ends.",
   "permissions": ["tabs", "storage", "alarms", "webNavigation"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+      "js": ["youtube-channels.js", "youtube.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "TabLocker",

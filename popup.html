@@ -13,10 +13,10 @@
 
   <!-- Setup view -->
   <section id="setup" hidden>
-    <p class="hint">Pick 3–5 websites to focus on. While the session runs you can't open new tabs or leave these sites.</p>
+    <p class="hint">Pick 3–7 websites to focus on. While the session runs you can't open new tabs or leave these sites. Forced tabs reopen if you close them. Optional tabs can be closed.</p>
     <form id="setup-form">
       <div id="site-inputs"></div>
-      <button type="button" id="add-current" class="link">+ Use current tab's site</button>
+      <button type="button" id="add-current" class="link">+ Use current tab</button>
 
       <label class="duration">
         Focus for
@@ -31,7 +31,19 @@
         </select>
       </label>
 
-      <p class="warning">Your other tabs will be closed and reopened when the session ends.</p>
+      <fieldset class="yt">
+        <label class="check">
+          <input type="checkbox" id="yt-enabled" />
+          Only allow videos from these YouTubers
+        </label>
+        <div id="yt-options" hidden>
+          <textarea id="yt-channels" rows="3" spellcheck="false"
+            placeholder="One per line: @handle, channel link, or channel name&#10;e.g. @khanacademy"></textarea>
+          <p class="hint small">Only applies if youtube.com is one of your sites. Search stays open. Channel pages, Shorts, feeds and the sidebars are off.</p>
+        </div>
+      </fieldset>
+
+      <p class="warning">Tabs already open on these sites are kept. All your other tabs will be closed and won't come back. To open one site in two tabs, list each page, e.g. github.com and github.com/pulls.</p>
       <p id="setup-error" class="error" hidden></p>
       <button type="submit" id="start" class="primary">Lock in</button>
     </form>
@@ -42,6 +54,7 @@
     <div class="timer" id="timer">--:--</div>
     <p class="hint center">left in your focus session</p>
     <ul id="site-list"></ul>
+    <p id="yt-status" class="hint" hidden></p>
 
     <details id="end-early">
       <summary>End session early</summary>
